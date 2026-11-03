@@ -1,0 +1,16 @@
+import {describe,it,expect} from 'vitest';
+import {manualSaleInput,manualPaymentInput,previewSale,paisa,currency,saleStatus,manualMoney} from '../../src/lib/manual-sales';
+import {inventoryToday} from '../../src/lib/inventory';
+import {Prisma,type PrismaClient} from '../../src/generated/prisma/client';
+import {manualSalesReport} from '../../src/services/manual-sales';
+const sale={productId:'fixture',weightKg:25,quantity:3,unitPrice:'100.01',received:'100.00',method:'CASH',date:inventoryToday(),reference:'FIXTURE',idempotencyKey:'550e8400-e29b-41d4-a716-446655440000'};
+describe('manual sale monetary calculations and validation',()=>{
+  it('preserves paisa when subtracting reversals from very large period aggregates',async()=>{const tx={user:{findUnique:async()=>({isOwner:true})},manualSale:{aggregate:async()=>({_sum:{total:new Prisma.Decimal('999999999999999999999999.99')}}),findMany:async()=>[]},manualSaleReversal:{findMany:async()=>[{sale:{total:new Prisma.Decimal('0.01')}}]},manualSalePayment:{aggregate:async()=>({_sum:{amount:new Prisma.Decimal('0.01')}})}};const db={$transaction:async(run:(value:unknown)=>Promise<unknown>)=>run(tx)} as unknown as PrismaClient;const report=await manualSalesReport(db,'fixture-owner','2020-01-01','2020-01-01');expect(report.net.toFixed(2)).toBe('999999999999999999999999.98');});
+  it('renders refunds and prior-period reversals as signed financial values',()=>{expect(manualMoney('-300.03')).toBe('-PKR 300.03');expect(manualMoney('0.00')).toBe('PKR 0.00');});
+  it('calculates negotiated totals and balances in integer paisa',()=>{expect(previewSale('100.01','3','100')).toEqual({total:'300.03',balance:'200.03'});expect(currency(paisa('0.10')+paisa('0.20'))).toBe('0.30');});
+  it('preserves exact large bag totals beyond JavaScript safe integers',()=>{expect(previewSale('9999999999.99','1000000','0')).toEqual({total:'9999999999990000.00',balance:'9999999999990000.00'});});
+  it('accepts unpaid/partial/paid and both packaging sizes',()=>{for(const weightKg of [25,50])for(const received of ['0','100','300.03'])expect(manualSaleInput.safeParse({...sale,weightKg,received}).success).toBe(true);expect(saleStatus('300.03','0.00')).toBe('UNPAID');expect(saleStatus('300.03','100.00')).toBe('PARTIALLY_PAID');expect(saleStatus('300.03','300.03')).toBe('PAID');});
+  it.each([{quantity:0},{quantity:-1},{quantity:1.5},{weightKg:10},{unitPrice:'0'},{unitPrice:'-1'},{unitPrice:'1.001'},{unitPrice:'1e3'},{unitPrice:'10000000000'},{received:'300.04'},{received:'-1'},{date:'2099-01-01'},{date:'2026-02-30'},{method:'ARRANGED'},{reference:''},{customerPhone:'not a phone'}])('rejects invalid sale %j',extra=>{expect(manualSaleInput.safeParse({...sale,...extra}).success).toBe(false);});
+  it('does not accept a zero or negative later receipt',()=>{for(const amount of ['0','-1','1.005'])expect(manualPaymentInput.safeParse({saleId:'fixture',amount,method:'CASH',date:sale.date,idempotencyKey:sale.idempotencyKey}).success).toBe(false);});
+  it('does not preview invalid quantities or overpayments',()=>{for(const quantity of ['0','-1','1.5','1000001'])expect(previewSale('1',quantity,'0')).toBeNull();expect(previewSale('100','1','100.01')).toBeNull();});
+});

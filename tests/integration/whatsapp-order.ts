@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {Prisma,type PrismaClient} from '../../src/generated/prisma/client';
+import {createWhatsAppOrder,savedOrderWhatsApp} from '../../src/services/whatsapp-order';
+import {saveWhatsAppNumber} from '../../src/services/whatsapp-settings';
+import {saveContact} from '../../src/services/website-admin';
+export async function whatsappOrderChecks(db:PrismaClient,owner:string,outsider:string,categoryId:string){
+  let count=0;const check=async(name:string,fn:()=>Promise<void>)=>{await fn();count++;console.info('PASS: '+name);};
+  const original=await db.storeSettings.findUniqueOrThrow({where:{id:'store'}});
+  const product=await db.product.create({data:{slug:'wa-fixture-'+randomUUID(),nameEn:'WA SNAPSHOT FIXTURE',nameUr:'WA URDU FIXTURE',descriptionEn:'Fixture',descriptionUr:'Fixture',categoryId,isActive:true,variants:{create:[{sku:randomUUID(),weightKg:25,price:'100.01',stockBags:10,isActive:true},{sku:randomUUID(),weightKg:50,price:'200.02',stockBags:10,isActive:true}]}},include:{variants:{orderBy:{weightKg:'asc'}}}});
+  const [a,b]=product.variants;
+  const input={customerName:'WHATSAPP FIXTURE',phone:'03001234567',city:'Test City',deliveryAddress:'Fixture house, Test City',areaLandmark:'',note:'',addressReviewed:true,paymentMethod:'ARRANGED',items:[{variantId:a.id,quantity:2},{variantId:b.id,quantity:3}],acceptedTotal:'810.08',idempotencyKey:randomUUID()};
+  try{
+    await db.storeSettings.update({where:{id:'store'},data:{orderingEnabled:true,deliveryCharge:'10.00',deliveryRegions:['Test City']}});
+    await check('WhatsApp configuration is owner-only, validated and preserves other settings',async()=>{await assert.rejects(saveWhatsAppNumber(db,outsider,'923001234567'),/UNAUTHORIZED/);await assert.rejects(saveWhatsAppNumber(db,owner,'bad'));await saveWhatsAppNumber(db,owner,'03024444264');assert.equal((await db.storeSettings.findUniqueOrThrow({where:{id:'store'}})).deliveryCharge!.toFixed(2),'10.00');});
+    await check('WhatsApp checkout rejects bad customer details, stale prices and excess stock before saving',async()=>{for(const invalid of [{customerName:''},{acceptedTotal:'0.01'},{items:[{variantId:a.id,quantity:11}]}])await assert.rejects(createWhatsAppOrder(db,{...input,...invalid},'wa-integration','en'));assert.equal(await db.order.count({where:{customerName:input.customerName}}),0);});
+    const saved=await createWhatsAppOrder(db,input,'wa-integration','en');const order=await db.order.findUniqueOrThrow({where:{reference:saved.reference},include:{items:true}});
+    await check('multiple-item WhatsApp request saves Pending with a unique real reference and one reservation per item',async()=>{assert.match(saved.reference,/^MJ-[A-F0-9]{20}$/);assert.equal(order.status,'PENDING');assert.equal(order.items.length,2);assert.equal(await db.paymentEntry.count({where:{orderId:order.id}}),0);assert.equal(await db.stockMovement.count({where:{orderId:order.id,movementType:'RESERVATION'}}),2);assert.equal((await db.productVariant.findUniqueOrThrow({where:{id:a.id}})).stockBags,8);assert.equal((await db.productVariant.findUniqueOrThrow({where:{id:b.id}})).stockBags,7);assert.ok(saved.whatsappUrl.startsWith('https://wa.me/923024444264?text='));});
+    await check('retry and reopening use saved snapshots without another order or reservation after price changes',async()=>{await db.productVariant.update({where:{id:a.id},data:{price:'999.99'}});const retry=await createWhatsAppOrder(db,input,'wa-integration','en');assert.equal(retry.reference,saved.reference);assert.equal(retry.whatsappUrl,saved.whatsappUrl);assert.equal(savedOrderWhatsApp('923024444264',order,'en'),saved.whatsappUrl);assert.equal(await db.order.count({where:{customerName:input.customerName}}),1);assert.equal(await db.stockMovement.count({where:{orderId:order.id}}),2);const text=new URL(saved.whatsappUrl).searchParams.get('text')!;assert.ok(text.includes('100.01'));assert.ok(!text.includes('999.99'));});
+    await check('ordinary contact edits preserve the configured WhatsApp destination',async()=>{await saveContact(db,owner,{phone:'03001234567',email:'fixture@example.test',addressEn:'Fixture address',addressUr:'Fixture address'});assert.equal((await db.storeSettings.findUniqueOrThrow({where:{id:'store'}})).contactDetails&&((await db.storeSettings.findUniqueOrThrow({where:{id:'store'}})).contactDetails as Record<string,unknown>).whatsappNumber,'923024444264');});
+  }finally{const {id,updatedAt,...data}=original;void updatedAt;await db.storeSettings.update({where:{id},data:{...data,contactDetails:original.contactDetails??Prisma.DbNull,deliveryRegions:original.deliveryRegions??Prisma.DbNull}});}
+  return count;
+}

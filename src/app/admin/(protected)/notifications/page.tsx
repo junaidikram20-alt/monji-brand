@@ -1,0 +1,6 @@
+import Link from 'next/link';
+import {adminContext} from '@/lib/admin-context';
+import {getDb} from '@/lib/db';
+import {AdminForm} from '@/components/admin/form';
+import {notificationsAction} from '../../actions';
+export default async function Notifications() {const {t,locale}=await adminContext();const rows=await getDb().notification.findMany({where:{audience:'OWNER'},include:{order:{select:{reference:true}},variant:{include:{product:true}}},orderBy:{createdAt:'desc'},take:100});return <><h1>{t.notifications}</h1><AdminForm action={notificationsAction} label="markAllRead"/>{rows.map(n=><section key={n.id} className={`admin-card ${n.readAt?'':'unread'}`}><h2>{t[n.kind as keyof typeof t]||n.kind}</h2>{n.variant&&<Link href={`/admin/inventory?productId=${n.variant.productId}`}>{locale==='ur'?n.variant.product.nameUr:n.variant.product.nameEn} · {n.variant.weightKg} {t.kgBag}</Link>}{n.order&&<Link href={`/admin/orders/${n.orderId}`}>{n.order.reference}</Link>}<p>{n.createdAt.toISOString()} · {t.emailState}: {t[n.emailStatus]}</p>{n.lastEmailError&&<p>{n.lastEmailError}</p>}{!n.readAt&&<AdminForm action={notificationsAction} label="markRead"><input type="hidden" name="notificationId" value={n.id}/></AdminForm>}</section>)}{!rows.length&&<p>{t.empty}</p>}</>;}

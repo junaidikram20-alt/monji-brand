@@ -1,0 +1,3 @@
+import {defineConfig,devices} from '@playwright/test';
+if(process.env.MONJI_TEST_DATABASE!=='1'||process.env.MONJI_RESET_TARGET!=='monji_reset_ui'||!process.env.DATABASE_URL?.endsWith('/monji_reset_ui'))throw new Error('Use the isolated --reset-browser runner.');
+export default defineConfig({testDir:'./tests/reset-e2e',outputDir:'.local-test-db/inventory-reset-results',workers:1,timeout:300000,expect:{timeout:60000},use:{baseURL:'http://127.0.0.1:3200',trace:'retain-on-failure',actionTimeout:20000,navigationTimeout:90000},projects:[{name:'reset-development-chromium',use:{...devices['Desktop Chrome']}}],webServer:{command:'npm run dev -- --hostname 127.0.0.1 --port 3200',url:'http://127.0.0.1:3200/admin/login',reuseExistingServer:false,timeout:180000}});

@@ -1,0 +1,10 @@
+export type Category = {id: string; slug: string; nameEn: string; nameUr: string};
+export type Variant = {id: string; weightKg: number; sku: string; price: string|null; stockBags: number; purchaseLimit?:number|null; isActive: boolean};
+export type ProductImage = {url: string; altEn: string; altUr: string; variantId?: string | null; weightKg?: number | null; isIllustrative?: boolean};
+export type Product = {id: string; slug: string; nameEn: string; nameUr: string; descriptionEn: string; descriptionUr: string; categoryId: string; images: ProductImage[]; variants: Variant[]; discounts?:import('./pricing').DiscountRule[]; isPreview?: boolean};
+export type ManualPaymentOption = {method:'BANK_TRANSFER'|'JAZZCASH'|'EASYPAISA';instructionsEn:string;instructionsUr:string};
+export type StoreConfig = {orderingEnabled: boolean; codEnabled: boolean; deliveryCharge: string | null; deliveryRegions: string[]; paymentMethods?:ManualPaymentOption[]; contact: {phone?: string; email?: string; addressEn?: string; addressUr?: string}};
+export type Catalog = {categories: Category[]; products: Product[]; settings: StoreConfig; connected: boolean};
+export const localized = (item: {nameEn: string; nameUr: string}, locale: string) => locale === 'ur' ? item.nameUr : item.nameEn;
+export const canOrder = (s: StoreConfig) => s.orderingEnabled && s.deliveryCharge !== null && s.deliveryRegions.length > 0;
+export const canRequestOffline = (s: StoreConfig) => s.orderingEnabled;

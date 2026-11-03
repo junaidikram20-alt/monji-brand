@@ -1,0 +1,14 @@
+{
+  "Foundation": {
+    "brand": "Monji Brand", "skip": "Skip to content", "eyebrow": "MONJI BRAND · PAKISTAN",
+    "status": "In development", "title": "A considered start.\nRooted in rice.",
+    "description": "We’re preparing a simpler way to explore our rice selection and order by the bag, in English or Urdu.",
+    "notice": "This is a development preview. Products, pricing, stock and delivery details will appear once configured by the owner. Ordering is not yet available.",
+    "selection": "The starting selection", "selectionNote": "Four categories to begin with. Product details are being prepared.",
+    "packaging": "Packaging", "bags": "25 kg & 50 kg", "bagNote": "bags · availability varies by product",
+    "language": "Made for your language", "languageNote": "English and Urdu, with layouts that follow your reading direction.",
+    "footer": "Business and contact details pending owner confirmation.", "lightTheme": "Switch to light theme", "darkTheme": "Switch to dark theme",
+    "toota": "Toota", "kacha": "Kainat Kacha", "steam": "Kainat Steam", "adwar": "Adwar",
+    "errorTitle": "Something went wrong", "errorBody": "Please try loading this page again.", "retry": "Try again", "loading": "Loading…"
+  }
+}

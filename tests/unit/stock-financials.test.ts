@@ -1,0 +1,10 @@
+import {describe,it,expect} from 'vitest';
+import {stockFinancialInput,stockFinancialValues,previewStockFinancials} from '../../src/lib/stock-financials';
+describe('optional inventory financial values',()=>{
+  it('keeps omitted/blank amounts unrecorded, not zero',()=>{for(const raw of [{},{unitPrice:'',amountPaid:'  '}]){const parsed=stockFinancialInput.parse(raw);expect(stockFinancialValues(3,parsed.unitPrice,parsed.amountPaid)).toEqual({unitPrice:null,total:null,amountPaid:null,balance:null});}});
+  it('calculates totals without inventing missing payments or balances',()=>{expect(previewStockFinancials('3','100.01','')).toEqual({unitPrice:'100.01',total:'300.03',amountPaid:null,balance:null});expect(previewStockFinancials('3','','100')).toEqual({unitPrice:null,total:null,amountPaid:'100.00',balance:null});});
+  it('distinguishes explicitly entered zero from missing payment',()=>{expect(previewStockFinancials('3','100.01','0')?.balance).toBe('300.03');expect(previewStockFinancials('3','0','0')?.balance).toBe('0.00');});
+  it('calculates partial and full balances exactly',()=>{expect(previewStockFinancials('3','100.01','100')?.balance).toBe('200.03');expect(previewStockFinancials('3','100.01','300.03')?.balance).toBe('0.00');expect(previewStockFinancials('1000000','9999999999.99','0')?.total).toBe('9999999999990000.00');});
+  it('rejects overpayment, malformed amounts and invalid quantities',()=>{expect(previewStockFinancials('3','100.01','300.04')).toBeNull();for(const unitPrice of ['-1','1.001','NaN','1e3'])expect(stockFinancialInput.safeParse({unitPrice}).success).toBe(false);for(const qty of ['0','-1','1.5','1000001'])expect(previewStockFinancials(qty,'1','0')).toBeNull();});
+  it('allows missing customer details and validates provided phone numbers',()=>{expect(stockFinancialInput.safeParse({customerName:'',customerPhone:''}).success).toBe(true);expect(stockFinancialInput.safeParse({customerPhone:'03001234567'}).success).toBe(true);expect(stockFinancialInput.safeParse({customerPhone:'invalid'}).success).toBe(false);});
+});

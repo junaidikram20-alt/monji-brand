@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {randomUUID,createHash} from 'node:crypto';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {PrismaPg} from '@prisma/adapter-pg';
+import {PrismaClient} from '../../src/generated/prisma/client';
+import {resetSnapshot,snapshotDigest,applyTestInventoryReset,type ResetPlan} from '../../src/services/inventory-reset';
+import {createOrder} from '../../src/services/orders';
+import {changeOrderStatus} from '../../src/services/order-management';
+if(process.env.MONJI_TEST_DATABASE!=='1'||!process.env.DATABASE_URL?.endsWith('/monji_reset_tests'))throw new Error('Separate isolated reset fixture required');
+const db=new PrismaClient({adapter:new PrismaPg({connectionString:process.env.DATABASE_URL})});
+try{
+  const owner=await db.user.create({data:{id:randomUUID(),email:'reset-owner@example.test',name:'FIXTURE',isOwner:true}}),outsider=await db.user.create({data:{id:randomUUID(),email:'reset-outsider@example.test',name:'FIXTURE'}});
+  const category=await db.category.create({data:{slug:'reset-fixture',nameEn:'RESET FIXTURE',nameUr:'TEST'}}),p=await db.product.create({data:{slug:'reset-fixture',nameEn:'RESET FIXTURE',nameUr:'TEST',descriptionEn:'Preserve me',categoryId:category.id,variants:{create:[{weightKg:25,sku:'RESET25',price:'10.01',stockBags:17},{weightKg:50,sku:'RESET50',price:'20.02',stockBags:19}]}},include:{variants:true}});
+  const file=resolve('.local-test-db/inventory-backups/reset-fixture-'+randomUUID()+'.dump');await mkdir(resolve('.local-test-db/inventory-backups'),{recursive:true});await writeFile(file,'ISOLATED TEST PROOF');
+  const makePlan=async()=>{const snapshot=await resetSnapshot(db),id=randomUUID();return {id,createdAt:new Date().toISOString(),backupFile:file,backupSha256:createHash('sha256').update('ISOLATED TEST PROOF').digest('hex'),restoreVerified:true,restoredTables:32,snapshot,digest:snapshotDigest(snapshot),confirmation:'FIXTURE ZERO '+id} satisfies ResetPlan;};
+  let plan=await makePlan();const input=()=>({confirmation:plan.confirmation,developmentConfirmed:true});process.env.MONJI_RESET_TARGET=plan.snapshot.identity.database;
+  await assert.rejects(applyTestInventoryReset(db,owner.id,input(),plan),/RESET_DISABLED/);process.env.MONJI_ENABLE_TEST_RESET='true';
+  await assert.rejects(applyTestInventoryReset(db,owner.id,{...input(),confirmation:'wrong'},plan),/RESET_CONFIRMATION_REQUIRED/);
+  await assert.rejects(applyTestInventoryReset(db,outsider.id,input(),plan),/UNAUTHORIZED/);
+  await assert.rejects(applyTestInventoryReset(db,owner.id,input(),{...plan,restoreVerified:false}),/RESET_CONFIRMATION_REQUIRED/);
+  await writeFile(file,'CHANGED FIXTURE');await assert.rejects(applyTestInventoryReset(db,owner.id,input(),plan),/RESET_BACKUP_INVALID/);await writeFile(file,'ISOLATED TEST PROOF');
+  await db.productVariant.update({where:{id:p.variants[0].id},data:{reservedBags:1}});await assert.rejects(applyTestInventoryReset(db,owner.id,input(),plan),/RESET_ACTIVE_ORDERS/);await db.productVariant.update({where:{id:p.variants[0].id},data:{reservedBags:0}});
+  const pending=await db.order.create({data:{reference:'RESET-BLOCKER',idempotencyKey:randomUUID(),customerName:'FIXTURE',phone:'03001234567',city:'Test City',deliveryAddress:'Fixture address',addressReviewedAt:new Date(),subtotal:'0',shippingCharge:'0',total:'0',status:'PENDING'}});
+  await assert.rejects(applyTestInventoryReset(db,owner.id,input(),plan),/RESET_ACTIVE_ORDERS/);assert.equal((await db.order.findUniqueOrThrow({where:{id:pending.id}})).status,'PENDING');await db.order.update({where:{id:pending.id},data:{status:'CANCELLED'}}); // Fixture setup only, never the business database.
+  await assert.rejects(applyTestInventoryReset(db,owner.id,input(),plan),/RESET_PLAN_CHANGED/);plan=await makePlan();
+  await Promise.all([applyTestInventoryReset(db,owner.id,input(),plan),applyTestInventoryReset(db,owner.id,input(),plan)]);
+  const variants=await db.productVariant.findMany({where:{productId:p.id},orderBy:{weightKg:'asc'}});assert.deepEqual(variants.map(v=>[v.stockBags,v.reservedBags,v.price!.toFixed(2)]),[[0,0,'10.01'],[0,0,'20.02']]);
+  assert.equal(await db.stockMovement.count({where:{note:{startsWith:'OWNER CONFIRMED DEVELOPMENT/TEST ZERO'}}}),2);assert.equal(await db.auditLog.count({where:{action:'TEST_INVENTORY_RESET'}}),1);assert.equal((await db.product.findUniqueOrThrow({where:{id:p.id}})).descriptionEn,'Preserve me');assert.equal(await db.order.count(),1);
+  console.info('PASS: isolated test reset requires explicit identity/confirmation, enabled environment and verified unchanged proof; blocks reservations and active orders without cancelling them; reconciles every variant once and preserves prices/products/history.');
+  const offlineProduct=await db.product.create({data:{slug:'no-settings-rice',nameEn:'NO SETTINGS FIXTURE',nameUr:'TEST',categoryId:category.id,isActive:true,variants:{create:{weightKg:25,sku:'NO-SETTINGS-25',price:'9.99',stockBags:5,isActive:true}}},include:{variants:true}});
+  assert.equal(await db.storeSettings.count(),0);
+  const request={customerName:'OFFLINE FIXTURE',phone:'03001234567',city:'A New City',deliveryAddress:'Fixture delivery address without settings',areaLandmark:'',note:'',addressReviewed:true,items:[{variantId:offlineProduct.variants[0].id,quantity:2}],paymentMethod:'ARRANGED',acceptedTotal:'19.98',idempotencyKey:randomUUID()};
+  const saved=await createOrder(db,request,'no-settings-fixture'),order=await db.order.findUniqueOrThrow({where:{reference:saved.reference}});
+  assert.equal(order.deliveryPending,true);assert.equal(order.shippingCharge.toFixed(2),'0.00');assert.equal(order.total.toFixed(2),'19.98');assert.equal(await db.storeSettings.count(),0);assert.equal(await db.paymentEntry.count(),0);
+  await assert.rejects(db.order.update({where:{id:order.id},data:{deliveryPending:false}}));
+  await assert.rejects(createOrder(db,{...request,paymentMethod:'BANK_TRANSFER',idempotencyKey:randomUUID()},'no-bank-settings'),/UNAVAILABLE/);
+  await changeOrderStatus(db,owner.id,order.id,'CONFIRMED','Owner accepted offline request');const held=await db.productVariant.findUniqueOrThrow({where:{id:offlineProduct.variants[0].id}});assert.deepEqual([held.stockBags,held.reservedBags],[3,2]);
+  await db.storeSettings.create({data:{id:'store',orderingEnabled:false}});await assert.rejects(createOrder(db,{...request,idempotencyKey:randomUUID()},'paused-offline'),/UNAVAILABLE/);
+  console.info('PASS: offline request works with no store settings or city list, snapshots unpriced delivery honestly, preserves its immutable rice total, requires owner confirmation without double deduction and honors an explicit ordering pause.');
+}finally{await db.$disconnect();}

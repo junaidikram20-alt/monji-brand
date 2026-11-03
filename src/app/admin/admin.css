@@ -1,0 +1,62 @@
+/* Owner workspace presentation. Authorization remains in its existing server layout/actions. */
+.owner-ui{font-size:14px;line-height:1.7}
+.owner-ui .button{min-height:43px;padding:10px 17px;border-radius:6px;font-size:12px;font-weight:500;gap:9px}
+.owner-ui .button:hover{box-shadow:var(--shadow-soft);transform:translateY(-1px)}
+.owner-ui .admin-header{position:sticky;top:0;z-index:40;min-height:83px;padding:15px 32px;background:#153d32;border-bottom:1px solid #ffffff24;color:#faf7f0}
+.owner-ui .admin-brand{font-size:24px;font-weight:500;letter-spacing:.14em;line-height:1.1}
+.owner-ui .admin-brand span{font-size:10px;letter-spacing:.04em;margin-top:8px;color:#d8dcca}
+.owner-ui .admin-header .button-outline{border-color:#ffffff38;color:#faf7f0;font-size:11px;min-height:39px}
+.owner-ui .admin-header .button-outline:hover{background:#ffffff0d;border-color:#c9a66b}
+.owner-ui .admin-body{grid-template-columns:232px minmax(0,1fr);min-height:calc(100dvh - 83px)}
+.owner-ui .admin-nav{position:sticky;top:83px;align-self:start;height:calc(100dvh - 83px);overflow-y:auto;background:var(--surface);padding:26px 15px;border-inline-end:1px solid var(--border);gap:5px}
+.owner-ui .admin-nav a{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:6px;font-size:12px;color:var(--muted-foreground);border:1px solid transparent;transition:background .15s,color .15s}
+.owner-ui .admin-nav a svg{flex-shrink:0}.owner-ui .admin-nav a:hover{background:var(--muted);color:var(--foreground)}
+.owner-ui .admin-nav a[aria-current=page]{background:var(--primary);color:var(--primary-foreground);box-shadow:var(--shadow-soft)}
+.owner-ui .admin-nav a.admin-storefront{margin-top:auto;border-top:1px solid var(--border);border-radius:0;padding-top:20px;color:var(--gold)}
+.owner-ui .admin-main{max-width:1550px;padding:32px clamp(22px,3vw,45px);min-width:0}
+.owner-ui .admin-main h1{font-size:28px;font-weight:500;letter-spacing:-.03em;line-height:1.5;margin-bottom:27px}
+.owner-ui .admin-main h2{font-size:16px;font-weight:600;line-height:1.6;margin-block:0 19px}
+.owner-ui .admin-main h3{font-size:14px;font-weight:600}
+.owner-ui .admin-main p,.owner-ui .admin-main address{font-size:12px;line-height:1.9}
+.owner-ui .admin-main a:not(.button){text-decoration:none}
+.owner-ui .admin-main a:not(.button):hover{text-decoration:underline;text-underline-offset:4px}
+.owner-ui .admin-title{gap:18px;align-items:center;margin-bottom:24px}.owner-ui .admin-title h1{margin:0}
+.owner-ui .admin-card{padding:25px;border-radius:9px;background:var(--surface);border:1px solid var(--border);box-shadow:0 2px 6px #153d3203;margin-bottom:24px}
+.owner-ui .admin-card.unread{border-inline-start:3px solid var(--champagne)}
+.owner-ui .admin-grid{gap:22px}
+.owner-ui .admin-stats{gap:18px;margin-bottom:28px}
+.owner-ui .admin-stats article{position:relative;background:var(--surface);padding:22px 24px;border-radius:8px;border:1px solid var(--border);border-top:3px solid var(--champagne);box-shadow:var(--shadow-soft)}
+.owner-ui .admin-stats h2{font-size:11px;letter-spacing:.02em;font-weight:500;color:var(--muted-foreground);margin:0 0 16px}
+.owner-ui .admin-stats strong{font-size:30px;font-weight:500;letter-spacing:-.025em;line-height:1.3;display:block}
+.owner-ui .field>span,.owner-ui .field>label{font-size:12px;line-height:1.8;font-weight:500}
+.owner-ui .field input,.owner-ui .field select,.owner-ui .field textarea{font-size:13px;border-radius:5px;min-height:45px;padding:10px 12px;line-height:1.6;background:var(--background);transition:border-color .2s}
+.owner-ui .field input:focus,.owner-ui .field select:focus,.owner-ui .field textarea:focus{border-color:var(--primary)}
+.owner-ui .field input[type=checkbox]{min-height:0;width:auto;accent-color:var(--primary)}
+.owner-ui input[type=checkbox]{accent-color:var(--primary)}
+.owner-ui .admin-form .field{margin-block:14px}.owner-ui .admin-form .button{margin-top:8px}
+.owner-ui .admin-success{padding:9px 12px;background:var(--muted);border-radius:5px;font-size:12px;margin-top:12px}
+.owner-ui .table-scroll{border-radius:8px;background:var(--surface);box-shadow:0 2px 8px #153d3204;margin-bottom:22px}
+.owner-ui .table-scroll table{font-size:12px}.owner-ui .table-scroll th{background:var(--muted);font-size:10px;font-weight:600;color:var(--muted-foreground);padding:15px 17px;letter-spacing:.02em}
+.owner-ui .table-scroll td{padding:16px 17px}.owner-ui .table-scroll tbody tr:hover{background:color-mix(in srgb,var(--muted) 40%,transparent)}
+.owner-ui .table-scroll tr:last-child td{border-bottom:0}.owner-ui .table-scroll td a{font-weight:500}
+.owner-ui .inventory-badge{font-size:10px;padding:4px 9px;border-radius:20px;line-height:1.8;background:var(--muted)}
+.owner-ui .inventory-out_of_stock{color:var(--terracotta-ink);font-weight:500;border-color:color-mix(in srgb,var(--terracotta) 45%,var(--border))}
+.owner-ui .bag-card{gap:18px;height:100%;margin:0}
+.owner-ui .bag-card>h2{display:flex;align-items:center;gap:10px;margin:0;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.owner-ui .bag-card>h2::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--champagne)}
+.owner-ui .bag-photo{border-radius:7px;border:1px solid var(--border)}
+.owner-ui .bag-thumbs button{border-radius:4px;overflow:hidden}
+.owner-ui .bag-image-actions{gap:7px}.owner-ui .bag-image-actions .button{font-size:11px;padding:9px 12px;min-height:38px}
+.owner-ui .bag-stock{background:var(--muted);border:1px solid var(--border);padding:16px 10px;border-radius:6px;text-align:center;gap:7px}
+.owner-ui .bag-stock dt{font-size:10px;color:var(--muted-foreground)}.owner-ui .bag-stock dd{font-size:24px;font-weight:500;margin-top:6px}
+.owner-ui .product-editor>.admin-grid{align-items:stretch;margin-bottom:24px}
+.owner-ui details{border-top:1px solid var(--border);padding-top:14px;margin-top:18px}.owner-ui summary{cursor:pointer;font-weight:500;color:var(--muted-foreground)}
+.owner-ui .notice{border-radius:5px}
+.owner-ui .admin-login{max-width:500px;border-radius:12px;padding:36px;margin-block:65px;box-shadow:0 15px 60px #153d3210;border-top:4px solid var(--champagne)}
+.owner-ui .admin-login h1{font-size:30px;font-weight:500;letter-spacing:-.03em}
+html[lang=ur] .owner-ui .admin-main h1{font-size:25px;line-height:2;letter-spacing:0}
+html[lang=ur] .owner-ui .admin-main h2{font-size:18px;line-height:2}
+html[lang=ur] .owner-ui .admin-nav a{line-height:2.2;font-size:12px}
+html[lang=ur] .owner-ui .admin-stats h2{font-size:13px}
+@media(max-width:1000px){.owner-ui .admin-body{grid-template-columns:195px minmax(0,1fr)}.owner-ui .admin-nav{padding-inline:10px}.owner-ui .admin-main{padding:26px 20px}.owner-ui .admin-stats{gap:12px}.owner-ui .admin-stats article{padding:19px 16px}.owner-ui .admin-stats strong{font-size:25px}}
+@media(max-width:800px){.owner-ui .admin-header{position:static;padding:18px;flex-wrap:wrap;gap:16px}.owner-ui .admin-body{grid-template-columns:minmax(0,1fr)}.owner-ui .admin-nav{position:static;height:auto;flex-direction:row;overflow-x:auto;white-space:nowrap;padding:12px;border-block-end:1px solid var(--border);border-inline-end:0;gap:6px}.owner-ui .admin-nav a{padding:10px 12px;flex-shrink:0;border:1px solid var(--border);font-size:11px}.owner-ui .admin-nav a.admin-storefront{margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:6px}.owner-ui .admin-main{padding:25px 18px}.owner-ui .admin-grid,.owner-ui .admin-stats{grid-template-columns:minmax(0,1fr)}.owner-ui .admin-stats article{padding:20px}.owner-ui .admin-card{padding:20px}.owner-ui .admin-title{align-items:start;flex-wrap:wrap}.owner-ui .admin-login{margin:30px 18px;padding:26px}.owner-ui .admin-main h1{font-size:25px}.owner-ui .bag-stock{padding:15px 8px}.owner-ui .admin-header .button-outline{padding-inline:12px}}

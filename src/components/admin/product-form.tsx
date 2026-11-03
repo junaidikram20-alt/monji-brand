@@ -1,0 +1,6 @@
+import type {Category,Product} from '@/generated/prisma/client';
+import type en from '../../../messages/admin.en.json';
+import {AdminForm} from './form';
+import {Input,Textarea,Check} from './fields';
+import {productAction} from '@/app/admin/actions';
+export function ProductForm({product,categories,t}:{product?:Product;categories:Category[];t:typeof en.Admin}) {return <AdminForm action={productAction} label={product?'save':'createProduct'}><input type="hidden" name="id" value={product?.id||''}/><div className="admin-grid"><Input name="nameEn" label={t.nameEn} value={product?.nameEn}/><Input name="nameUr" label={t.nameUr} value={product?.nameUr}/><details><summary>{t.slug}</summary><Input name="slug" label={t.slug} value={product?.slug} required={false}/></details><label className="field"><span>{t.category}</span><select aria-label={t.category} name="categoryId" defaultValue={product?.categoryId} required>{categories.map(c=><option key={c.id} value={c.id}>{c.nameEn} / {c.nameUr}</option>)}</select></label><Textarea name="descriptionEn" label={t.descriptionEn} value={product?.descriptionEn}/><Textarea name="descriptionUr" label={t.descriptionUr} value={product?.descriptionUr}/></div><Check name="isActive" label={t.active} value={product?.isActive}/><Check name="archived" label={t.archived} value={!!product?.archivedAt}/></AdminForm>;}

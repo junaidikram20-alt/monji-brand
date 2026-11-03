@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.next-reset-ui/
+out/
+coverage/
+playwright-report/
+test-results/
+.env*
+!.env.example
+src/generated/
+*.tsbuildinfo
+uploads/
+postgres-data/
+.vercel/
+*.log
+.local-test-db/

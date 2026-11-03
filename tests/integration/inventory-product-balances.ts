@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import type {PrismaClient} from '../../src/generated/prisma/client';
+import {inventoryReport} from '../../src/services/inventory';
+import {inventoryTotals} from '../../src/lib/inventory';
+export async function inventoryProductBalanceChecks(db:PrismaClient,owner:string,outsider:string){
+  let checks=0;const check=async(name:string,run:()=>Promise<void>)=>{await run();checks++;console.info('PASS: '+name);};
+  const category=await db.category.create({data:{slug:'balance-scope-'+randomUUID(),nameEn:'BALANCE SCOPE FIXTURE',nameUr:'TEST'}});
+  const make=(name:string,stock:number[],reserved:number[],threshold:number[])=>db.product.create({data:{categoryId:category.id,slug:'balance-'+randomUUID(),nameEn:name,nameUr:'TEST '+name,variants:{create:[25,50].map((weightKg,i)=>({weightKg,sku:randomUUID(),price:null,stockBags:stock[i],reservedBags:reserved[i],lowStockThreshold:threshold[i]}))}},include:{variants:true}});
+  const adwar=await make('Adwar balance fixture',[4,0],[2,0],[0,0]),kainat=await make('Kainat balance fixture',[5,7],[0,0],[8,0]);
+  await check('inventory detail returns one identified row per product/variant including configured zero stock; totals reconcile',async()=>{const report=await inventoryReport(db,owner,{categoryId:category.id});assert.equal(report.variants.length,4);assert.equal(new Set(report.variants.map(v=>v.id)).size,4);assert.equal(new Set(report.variants.map(v=>v.productId)).size,2);assert.deepEqual(inventoryTotals(report.variants),{available:16,reserved:2,physical:18,weightKg:625});assert.equal(report.variants.find(v=>v.productId===adwar.id&&v.weightKg===50)!.stockBags,0);});
+  await check('inventory status/product/weight filters use actual current variant quantities and per-variant thresholds',async()=>{for(const [status,names] of [['IN_STOCK',[adwar.variants.find(v=>v.weightKg===25)!.id,kainat.variants.find(v=>v.weightKg===50)!.id]],['LOW_STOCK',[kainat.variants.find(v=>v.weightKg===25)!.id]],['OUT_OF_STOCK',[adwar.variants.find(v=>v.weightKg===50)!.id]]] as const){const report=await inventoryReport(db,owner,{categoryId:category.id,status});assert.deepEqual(report.variants.map(v=>v.id).sort(),[...names].sort());}const selected=await inventoryReport(db,owner,{productId:adwar.id,weight:'25',status:'IN_STOCK'});assert.equal(selected.variants.length,1);assert.equal(selected.variants[0].stockBags,4);assert.equal(selected.variants[0].reservedBags,2);});
+  await check('inventory history date ranges do not change current product balances and status reports remain owner-only',async()=>{const report=await inventoryReport(db,owner,{categoryId:category.id,from:'2000-01-01',to:'2000-01-02'});assert.equal(report.movements.length,0);assert.equal(report.dispatched,0);assert.equal(report.variants.length,4);assert.equal(inventoryTotals(report.variants).physical,18);await assert.rejects(inventoryReport(db,outsider,{categoryId:category.id,status:'LOW_STOCK'}),/UNAUTHORIZED/);});
+  return checks;
+}

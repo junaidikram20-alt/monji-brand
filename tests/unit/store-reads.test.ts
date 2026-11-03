@@ -1,0 +1,18 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+const mocks=vi.hoisted(()=>({categories:vi.fn(),settings:vi.fn(),content:vi.fn(),products:vi.fn(),accounts:vi.fn()}));
+vi.mock('server-only',()=>({}));
+vi.mock('react',()=>({cache:(fn:unknown)=>fn}));
+vi.mock('@/lib/db',()=>({getDb:()=>({category:{findMany:mocks.categories},storeSettings:{findUnique:mocks.settings},product:{findMany:mocks.products},paymentAccount:{findMany:mocks.accounts}})}));
+vi.mock('@/lib/website-content',()=>({getWebsiteContent:mocks.content}));
+import {getCategoriesPageData,getPublicContact} from '../../src/lib/store-reads';
+import {businessContact,configuredBusinessContact} from '../../src/lib/business';
+beforeEach(()=>{vi.stubEnv('DATABASE_URL','postgresql://fixture/fixture');vi.clearAllMocks();mocks.categories.mockResolvedValue([]);mocks.settings.mockResolvedValue(null);mocks.content.mockResolvedValue({locations:[]});vi.spyOn(console,'error').mockImplementation(()=>{});});
+afterEach(()=>{vi.unstubAllEnvs();vi.restoreAllMocks();});
+describe('Narrow request-scoped storefront reads',()=>{
+  it('loads contacts without reading products, categories or payment accounts',async()=>{mocks.settings.mockResolvedValue({contactDetails:{phone:'fixture phone'}});expect((await getPublicContact()).phone).toBe('fixture phone');expect(mocks.settings).toHaveBeenCalledWith({where:{id:'store'}});expect(mocks.products).not.toHaveBeenCalled();expect(mocks.categories).not.toHaveBeenCalled();expect(mocks.accounts).not.toHaveBeenCalled();});
+  it('preserves contact precedence and does not mutate source settings',()=>{const details={phone:' custom ',email:' ',addressEn:'settings address',addressUr:'settings Urdu'};const locations=[{isMain:true,isActive:false,addressEn:'inactive',addressUr:'inactive'},{isMain:true,isActive:true,addressEn:'published office',addressUr:'published Urdu'}];expect(configuredBusinessContact(details,locations)).toEqual({...businessContact,phone:' custom ',addressEn:'published office',addressUr:'published Urdu'});expect(details.addressEn).toBe('settings address');expect(configuredBusinessContact({phone:42},[])).toEqual(businessContact);});
+  it('returns contact defaults offline without database reads',async()=>{vi.stubEnv('DATABASE_URL','');expect(await getPublicContact()).toEqual(businessContact);expect(mocks.settings).not.toHaveBeenCalled();expect(mocks.content).not.toHaveBeenCalled();});
+  it('retains honest contact fallback on database failure',async()=>{mocks.settings.mockRejectedValue(new Error('fixture unavailable'));expect(await getPublicContact()).toEqual(businessContact);});
+  it('reads only active unarchived category fields in the existing order',async()=>{const rows=[{id:'cat',slug:'rice',nameEn:'Rice',nameUr:'fixture'}];mocks.categories.mockResolvedValue(rows);expect(await getCategoriesPageData()).toEqual({connected:true,categories:rows});expect(mocks.categories).toHaveBeenCalledWith({where:{isActive:true,archivedAt:null},orderBy:[{sortOrder:'asc'},{nameEn:'asc'}],select:{id:true,slug:true,nameEn:true,nameUr:true}});expect(mocks.products).not.toHaveBeenCalled();expect(mocks.accounts).not.toHaveBeenCalled();expect(mocks.settings).not.toHaveBeenCalled();});
+  it('distinguishes a connected empty catalog from an unavailable database',async()=>{expect(await getCategoriesPageData()).toEqual({connected:true,categories:[]});mocks.categories.mockRejectedValue(new Error('fixture unavailable'));expect(await getCategoriesPageData()).toEqual({connected:false,categories:[]});vi.stubEnv('DATABASE_URL','');mocks.categories.mockClear();expect(await getCategoriesPageData()).toEqual({connected:false,categories:[]});expect(mocks.categories).not.toHaveBeenCalled();});
+});

@@ -1,0 +1,5 @@
+// Current simplified workflows plus preserved security regressions. Older specs
+// describe superseded multi-screen inventory/product editors and remain as history.
+import {defineConfig,devices} from '@playwright/test';
+if(process.env.MONJI_TEST_DATABASE!=='1')throw new Error('Use the isolated database test runner.');
+export default defineConfig({testDir:'./tests/admin-e2e',testMatch:['**/ivory-responsive.spec.ts','**/dashboard-polish.spec.ts','**/performance-measure.spec.ts','**/order-decisions.spec.ts','**/inventory-clear.spec.ts','**/inventory-two-issues.spec.ts','**/inventory-financials.spec.ts','**/simple-shop.spec.ts','**/categories-navigation.spec.ts','**/whatsapp-order.spec.ts','**/zz-security.spec.ts',...(process.env.MONJI_CMS_TEST_STORAGE==='1'?['**/website-content.spec.ts']:[])],workers:1,timeout:180000,use:{baseURL:'http://127.0.0.1:3100',trace:'retain-on-failure',actionTimeout:15000},projects:[{name:'owner-chromium',use:{...devices['Desktop Chrome']}}],webServer:{command:'npm run start -- --hostname 127.0.0.1 --port 3100',url:'http://127.0.0.1:3100/admin/login',reuseExistingServer:false,timeout:120000}});

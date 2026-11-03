@@ -1,0 +1,3 @@
+export type AllResetReview={token:string;environment:string;database:string;server:string;port:number;variants:number;physicalBags:number;activeOrders:{id:string;reference:string;status:string}[];reservedVariants:{id:string;nameEn:string;nameUr:string;weightKg:number;reservedBags:number}[];backup?:{sha256:string;tables:number;verifiedAt:string}};
+export type AllResetResult={ok:true;review:AllResetReview}|{ok:false;error:string};
+export function inventoryResetEnabled(env:NodeJS.ProcessEnv=process.env){return env.NODE_ENV!=='production'&&(env.NODE_ENV==='development'||env.NODE_ENV==='test'&&env.MONJI_TEST_DATABASE==='1')&&env.MONJI_ENABLE_TEST_RESET==='true'&&!!env.MONJI_RESET_TARGET;}

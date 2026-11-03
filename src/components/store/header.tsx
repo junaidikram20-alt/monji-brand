@@ -7,6 +7,7 @@ import {SiteControls} from '@/components/site-controls';
 import {useCart} from '@/lib/cart';
 import {useHydrated} from '@/lib/use-hydrated';
 import {BrandMark} from './brand-mark';
+import {CartPreview} from './cart-preview';
 export function Header(){
   const t=useTranslations('Store'),{count}=useCart(),hydrated=useHydrated(),pathname=usePathname();
   const [open,setOpen]=useState(false),[closing,setClosing]=useState(false),[scrolled,setScrolled]=useState(false);
@@ -32,7 +33,7 @@ export function Header(){
     <header className="site-header" data-scrolled={scrolled}><div className="container header-inner">
       <Link href="/" className="wordmark" aria-label={t('brandHome')}><BrandMark/></Link>
       <nav aria-label={t('navigation')} className="desktop-nav">{links.map(l=><Link key={l.href} href={l.href} aria-current={active(l.href)?'page':undefined}>{l.label}</Link>)}</nav>
-      <div className="header-actions"><SiteControls/><Link href="/cart" className="cart-link" aria-label={t('cartCount',{count})}><ShoppingBag size={20} strokeWidth={1.5} aria-hidden/><span className="cart-count" key={count}>{count}</span></Link>
+      <div className="header-actions"><SiteControls/><CartPreview count={count}/>
         <button ref={menuButton} type="button" className="icon-button mobile-menu-button" disabled={!hydrated} aria-expanded={open} aria-controls="mobile-navigation" aria-label={open?t('closeMenu'):t('openMenu')} onClick={()=>setOpen(true)}><Menu size={23} aria-hidden/></button>
       </div></div></header>
     {open&&<dialog ref={dialog} className={closing?'mobile-drawer is-closing':'mobile-drawer'} aria-modal="true" aria-label={t('mobileNavigation')} onCancel={event=>{event.preventDefault();closeMenu();}}><div className="drawer-scrim" onClick={closeMenu} aria-hidden/><nav ref={panel} id="mobile-navigation" aria-label={t('mobileNavigation')} className="mobile-nav">

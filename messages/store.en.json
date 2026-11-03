@@ -237,6 +237,15 @@
     "riceTotal": "Rice total (delivery to be arranged)",
     "riceProduct": "Rice Product",
     "confirmOrderRequest": "Confirm Order Request",
-    "offlineRequestNote": "By confirming, you confirm your delivery details. No payment is collected online. The owner will contact you to arrange payment and delivery."
+    "offlineRequestNote": "By confirming, you confirm your delivery details. No payment is collected online. The owner will contact you to arrange payment and delivery.",
+    "quickView": "Quick View",
+    "quickViewFor": "Quick view: {name}",
+    "closeShopping": "Close shopping preview",
+    "miniCartTitle": "Your shopping bag",
+    "loadingShopping": "Loading current shopping details…",
+    "shoppingLoadError": "Shopping details couldn't be loaded. Please try again or open the full page.",
+    "retryShopping": "Try again",
+    "nameAscending": "Name: A to Z",
+    "nameDescending": "Name: Z to A"
   }
 }

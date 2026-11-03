@@ -12,13 +12,18 @@ import type {Catalog, Product} from '../../src/lib/store-types';
 
 // Framework routing/image optimization are outside this component interaction test.
 const routing=vi.hoisted(()=>({push:vi.fn()}));
-vi.mock('@/i18n/navigation', () => ({Link: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => createElement('a', props),useRouter:()=>routing}));
+vi.mock('@/i18n/navigation', () => ({Link: ({prefetch,...props}: AnchorHTMLAttributes<HTMLAnchorElement>&{prefetch?:boolean}) => {void prefetch;return createElement('a', props);},useRouter:()=>routing}));
 vi.mock('@/components/store/rice-image', () => ({RiceImage: ({src,alt}: {src:string;alt:string}) => createElement('img',{src,alt})}));
 const product: Product = {id:'component-test',slug:'component-test',nameEn:'Test rice',nameUr:'ٹیسٹ چاول',descriptionEn:'Test fixture only',descriptionUr:'صرف ٹیسٹ',categoryId:'test',images:[{url:'/test-25.png',altEn:'Rice 25 kg',altUr:'۲۵ کلو چاول',variantId:'test25'},{url:'/test-50.png',altEn:'Rice 50 kg',altUr:'۵۰ کلو چاول',variantId:'test50'},{url:'/test-gallery.png',altEn:'Shared gallery',altUr:'عام تصویر'}],variants:[{id:'test25',sku:'TEST25',weightKg:25,price:'100.01',stockBags:4,isActive:true},{id:'test50',sku:'TEST50',weightKg:50,price:'200.02',stockBags:4,isActive:true}]};
 const catalog: Catalog = {connected:true,categories:[],products:[product],settings:{orderingEnabled:false,codEnabled:false,deliveryCharge:null,deliveryRegions:[],contact:{}}};
 function mount(p = product, locale: 'en' | 'ur' = 'en', cart = false) {return render(<NextIntlClientProvider locale={locale} messages={locale === 'ur' ? ur : en}><ProductDetail product={p} category="Test"/>{cart && <CartView catalog={{...catalog,products:[p]}}/>}</NextIntlClientProvider>);}
 beforeEach(() => {localStorage.clear();routing.push.mockReset();}); afterEach(() => {cleanup();});
 describe('configured product selection (test fixtures only)', () => {
+  it('reuses variant, gallery and cart behavior in the compact preview without replacing page checkout',async()=>{
+    const user=userEvent.setup();render(<NextIntlClientProvider locale="en" messages={en}><ProductDetail product={product} category="Fixture" compact initialWeightKg={50}/></NextIntlClientProvider>);
+    expect(screen.getByRole('heading',{level:2,name:'Test rice'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Order Now'})).toBeNull();expect(screen.getByRole('button',{name:/50 kg/}).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('variant-price').textContent).toContain('200.02');await user.click(screen.getByRole('button',{name:'Increase bag quantity'}));await user.click(screen.getByRole('button',{name:'Add to Cart'}));expect(JSON.parse(localStorage.getItem('monji-cart-v1')!)).toEqual([{variantId:'test50',quantity:2,productId:product.id,imageUrl:'/test-50.png'}]);
+  });
   it('Order Now opens the simple request form with the exact selected bag and quantity',async()=>{const user=userEvent.setup();mount();await user.click(screen.getByRole('button',{name:'50 kg Bag'}));fireEvent.change(document.getElementById('bag-quantity')!,{target:{value:'3'}});await user.click(screen.getByRole('button',{name:'Order Now'}));expect(routing.push).toHaveBeenCalledWith('/checkout?variant=test50&quantity=3');expect(localStorage.getItem('monji-cart-v1')).toBeNull();});
   it('accepts large whole-bag quantities up to real stock and keeps both sizes separate in cart',async()=>{
     const user=userEvent.setup();mount({...product,variants:product.variants.map(v=>({...v,stockBags:2200,purchaseLimit:1}))},'en',true);

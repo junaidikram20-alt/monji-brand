@@ -1,0 +1,56 @@
+import {test,expect} from '@playwright/test';
+import {randomUUID} from 'node:crypto';
+import {writeFile} from 'node:fs/promises';
+import {PrismaPg} from '@prisma/adapter-pg';
+import {PrismaClient} from '../../src/generated/prisma/client';
+import {money,toMinor,fromMinor} from '../../src/lib/money';
+import en from '../../messages/store.en.json' with {type:'json'};
+import ur from '../../messages/store.ur.json' with {type:'json'};
+
+for(const locale of ['en','ur'] as const)for(const theme of ['light','dark'] as const)test(`interactive shopping: ${locale}, ${theme}, all viewports`,async({browser},testInfo)=>{
+  test.setTimeout(600000);
+  if(process.env.MONJI_TEST_DATABASE!=='1'||!process.env.DATABASE_URL?.includes('/monji_tests'))throw Error('Isolated database required');
+  const db=new PrismaClient({adapter:new PrismaPg({connectionString:process.env.DATABASE_URL})}),context=await browser.newContext({colorScheme:theme,reducedMotion:'reduce'}),page=await context.newPage(),t=(locale==='en'?en:ur).Store,errors:string[]=[],evidence:unknown[]=[];
+  let catalogRequests=0;page.on('request',request=>{if(new URL(request.url()).pathname==='/api/storefront/catalog')catalogRequests++;});page.on('pageerror',error=>errors.push(error.message));
+  try{
+    const marker='INTERACT-'+randomUUID().slice(0,6),category=await db.category.create({data:{slug:'interactive-'+randomUUID(),nameEn:marker,nameUr:'ٹیسٹ '+marker}});
+    const create=async(name:string,nameUr:string,p25:string,p50:string)=>db.product.create({data:{categoryId:category.id,slug:'interactive-'+randomUUID(),nameEn:marker+' '+name,nameUr:nameUr+' '+marker,isActive:true,descriptionEn:'Isolated interactive shopping fixture.',descriptionUr:'یہ صرف الگ تھلگ جانچ کی مصنوعات ہے۔',variants:{create:[{weightKg:25,sku:randomUUID(),price:p25,stockBags:20,isActive:true},{weightKg:50,sku:randomUUID(),price:p50,stockBags:18,isActive:true}]},images:{create:[{url:'/images/rice-toota.png',key:randomUUID(),altEn:'Fixture 25 kg',altUr:'ٹیسٹ 25 کلو',packagingWeightKg:25,isIllustrative:true},{url:'/images/rice-steam.png',key:randomUUID(),altEn:'Fixture 50 kg',altUr:'ٹیسٹ 50 کلو',packagingWeightKg:50,isIllustrative:true},{url:'/images/rice-adwar.png',key:randomUUID(),altEn:'Fixture gallery',altUr:'ٹیسٹ گیلری',isIllustrative:true}]}},include:{variants:true}});
+    const a=await create('Alpha','الف','101.01','900.01'),b=await create('Zulu','ب','201.02','400.02'),b25=b.variants.find(v=>v.weightKg===25)!,b50=b.variants.find(v=>v.weightKg===50)!;
+    const variants=[...a.variants,...b.variants],before=await db.productVariant.findMany({where:{id:{in:variants.map(v=>v.id)}},orderBy:{id:'asc'}}),settings=await db.storeSettings.findUniqueOrThrow({where:{id:'store'}});
+    await context.addInitScript(value=>localStorage.setItem('theme',value),theme);
+    const name=(p:typeof a)=>locale==='en'?p.nameEn:p.nameUr;
+    const shop=`/${locale}/shop?q=${marker}&category=${category.id}&size=50&sort=low`;
+    for(const width of [320,375,430,768,1024,1440,1920]){
+      await page.setViewportSize({width,height:900});await page.goto(shop);await expect(page.locator('.product-card')).toHaveCount(2);await page.evaluate(()=>document.fonts.ready);
+      await expect(page.locator('.product-card h3').first()).toHaveText(name(b));await expect(page.locator('.product-card .price').first()).toContainText(money('400.02',locale));await expect(page.locator('.product-card .product-packaging').first()).toHaveText(t.weight.replace('{weight}','50'));
+      if(width===320)expect(catalogRequests).toBe(0);
+      const trigger=page.locator('.product-card').first().getByRole('button',{name:t.quickViewFor.replace('{name}',name(b)),exact:true});await trigger.click();
+      const preview=page.getByRole('dialog',{name:t.quickView,exact:true});await expect(preview.locator('.product-info h2')).toHaveText(name(b));expect(await preview.evaluate(e=>e.matches(':modal'))).toBe(true);expect(await page.evaluate(()=>document.body.style.overflow)).toBe('hidden');
+      await expect(preview.getByRole('button',{name:t.weight.replace('{weight}','50'),exact:true})).toHaveAttribute('aria-pressed','true');await expect(preview.getByTestId('variant-price')).toContainText(money('400.02',locale));
+      const quantity=preview.getByRole('spinbutton',{name:t.quantity,exact:true});await quantity.fill('3');await expect(preview.getByTestId('variant-total')).toContainText(money('1200.06',locale));
+      await preview.getByRole('button',{name:t.weight.replace('{weight}','25'),exact:true}).click();await expect(quantity).toHaveValue('3');await expect(preview.getByTestId('variant-price')).toContainText(money('201.02',locale));
+      await preview.getByRole('button',{name:t.productImage.replace('{number}','2'),exact:true}).click();await expect(preview.getByRole('button',{name:t.productImage.replace('{number}','2'),exact:true})).toHaveAttribute('aria-pressed','true');
+      await preview.getByRole('button',{name:t.weight.replace('{weight}','50'),exact:true}).click();await expect(quantity).toHaveValue('3');await expect(preview.locator('.gallery-main img')).toHaveAttribute('alt',locale==='en'?'Fixture 50 kg':'ٹیسٹ 50 کلو');
+      await preview.getByRole('button',{name:t.addToCart,exact:true}).click();await expect(preview.locator('.cart-feedback')).toContainText(t.added);
+      const geometry=await preview.evaluate(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,overflow:document.documentElement.scrollWidth-innerWidth,fit:getComputedStyle(e.querySelector('.gallery-main img')!).objectFit,background:getComputedStyle(e).backgroundColor};});expect(geometry.left).toBeGreaterThanOrEqual(0);expect(geometry.right).toBeLessThanOrEqual(width);expect(geometry.top).toBeGreaterThanOrEqual(0);expect(geometry.bottom).toBeLessThanOrEqual(900);expect(geometry.overflow).toBeLessThanOrEqual(1);expect(geometry.fit).toBe('contain');expect(geometry.background).toBe(theme==='dark'?'rgb(50, 46, 39)':'rgb(255, 255, 255)');
+      await preview.locator('.gallery-main img').evaluate(img=>(img as HTMLImageElement).decode());await page.screenshot({path:testInfo.outputPath(`${locale}-${theme}-${width}-quick-view.png`)});
+      await page.keyboard.press('Escape');await expect(preview).toHaveCount(0);await expect(trigger).toBeFocused();expect(await page.evaluate(()=>document.body.style.overflow)).toBe('');
+      const requestsBefore=catalogRequests;await page.locator('.header-actions .cart-link').click();const drawer=page.getByRole('dialog',{name:t.miniCartTitle,exact:true});await expect(drawer.locator('.cart-line')).toHaveCount(1);expect(catalogRequests).toBe(requestsBefore+1);
+      await expect(drawer.getByRole('spinbutton')).toHaveValue('3');await expect(drawer.locator('.cart-line select')).toHaveValue(b50.id);await expect(drawer.locator('.summary-row').first()).toContainText(money('1200.06',locale));
+      await drawer.getByRole('button',{name:t.increase,exact:true}).click();await expect(drawer.locator('.summary-row').first()).toContainText(money('1600.08',locale));await drawer.getByRole('spinbutton').fill('2');await drawer.locator('.cart-line select').selectOption(b25.id);await expect(drawer.locator('.summary-row').first()).toContainText(money('402.04',locale));await drawer.locator('.cart-line select').selectOption(b50.id);await expect(drawer.locator('.summary-row').first()).toContainText(money('800.04',locale));
+      const total=fromMinor(toMinor('800.04')+toMinor(settings.deliveryCharge?.toFixed(2)??'0.00'));await expect(drawer.locator('.summary-total')).toContainText(money(total,locale));
+      const drawerGeometry=await drawer.evaluate(e=>({width:e.getBoundingClientRect().width,overflow:e.scrollWidth-e.clientWidth,bodyOverflow:document.documentElement.scrollWidth-innerWidth}));expect(drawerGeometry.width).toBeLessThanOrEqual(width);expect(drawerGeometry.overflow).toBeLessThanOrEqual(1);expect(drawerGeometry.bodyOverflow).toBeLessThanOrEqual(1);
+      await page.screenshot({path:testInfo.outputPath(`${locale}-${theme}-${width}-mini-cart.png`)});
+      await drawer.getByRole('link',{name:t.viewCart,exact:true}).click();await expect(page).toHaveURL(new RegExp(`/${locale}/cart$`));await expect(page.locator('.shopping-dialog')).toHaveCount(0);await expect(page.locator('.cart-line select')).toHaveValue(b50.id);await expect(page.getByRole('spinbutton')).toHaveValue('2');
+      await page.getByRole('link',{name:t.checkout,exact:true}).click();await expect(page).toHaveURL(new RegExp(`/${locale}/checkout$`));await expect(page.locator('.checkout-form')).toBeVisible();
+      await page.goto(shop);await page.locator('.header-actions .cart-link').click();await expect(drawer.locator('.cart-line')).toHaveCount(1);await drawer.getByRole('button',{name:t.remove,exact:true}).click();await expect(drawer.getByRole('heading',{name:t.emptyCart,exact:true})).toBeVisible();await drawer.getByRole('button',{name:t.closeShopping,exact:true}).click();
+      evidence.push({locale,theme,width,preview:geometry,drawer:drawerGeometry,url:page.url(),catalogRequests});
+    }
+    const emptyRequests=catalogRequests;await page.locator('.header-actions .cart-link').click();await expect(page.getByRole('dialog').getByRole('heading',{name:t.emptyCart,exact:true})).toBeVisible();expect(catalogRequests).toBe(emptyRequests);await page.keyboard.press('Escape');
+    await page.locator('#sort').selectOption('name');await page.locator('.catalog-toolbar button[type=submit]').click();await expect(page.locator('.product-card h3').first()).toHaveText(name(a));await expect(page.locator('#size')).toHaveValue('50');await expect(page.locator('#category')).toHaveValue(category.id);
+    await page.locator('#q').fill(marker+'-missing');await page.locator('.catalog-toolbar button[type=submit]').click();await expect(page.locator('.product-card')).toHaveCount(0);await expect(page.getByRole('heading',{name:t.noResultsTitle,exact:true})).toBeVisible();
+    await page.goto(shop);await page.locator('.card-quick-add button').first().click();await page.route('**/api/storefront/catalog',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}));await page.locator('.header-actions .cart-link').click();const retry=page.getByRole('dialog',{name:t.miniCartTitle,exact:true});await expect(retry.getByRole('alert')).toContainText(t.shoppingLoadError);await page.unroute('**/api/storefront/catalog');await retry.getByRole('button',{name:t.retryShopping,exact:true}).click();await expect(retry.locator('.cart-line')).toHaveCount(1);await retry.getByRole('button',{name:t.remove,exact:true}).click();await expect(retry.getByRole('heading',{name:t.emptyCart,exact:true})).toBeVisible();await page.keyboard.press('Escape');
+    expect(await db.productVariant.findMany({where:{id:{in:variants.map(v=>v.id)}},orderBy:{id:'asc'}})).toEqual(before);expect(await db.stockMovement.count({where:{variantId:{in:variants.map(v=>v.id)}}})).toBe(0);expect(await db.orderItem.count({where:{variantId:{in:variants.map(v=>v.id)}}})).toBe(0);expect(errors).toEqual([]);
+    await writeFile(testInfo.outputPath('interactive-results.json'),JSON.stringify(evidence,null,2));
+  }finally{await context.close();await db.$disconnect();}
+});

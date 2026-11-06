@@ -38,6 +38,7 @@
     "@prisma/client": "^7.10.1",
     "@radix-ui/react-slot": "^1.5.0",
     "@react-pdf/renderer": "^4.9.0",
+    "@vercel/blob": "^2.8.2",
     "better-auth": "^1.7.14",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -54,6 +55,9 @@
     "sharp": "^0.35.5",
     "tailwind-merge": "^3.7.0",
     "zod": "^4.6.7"
+  },
+  "overrides": {
+    "@vercel/cli-config": "0.3.6"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

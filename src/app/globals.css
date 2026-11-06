@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
 
 .inventory-badge {display:inline-block;padding:4px 9px;margin:2px;border:1px solid var(--border);border-radius:4px;background:var(--muted);color:var(--foreground);font-size:12px;}
 .inventory-low_stock {border-color:var(--gold);font-weight:600;}

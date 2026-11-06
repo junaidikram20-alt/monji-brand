@@ -32,6 +32,11 @@ export function withCollectionImages(doc:PageDocument,categories:{id:string;slug
 }
 export function validateDocument(slug:PageSlug,raw:unknown){
   const doc=documentSchema.parse(raw),allowed=keysForPage(slug);
+  // Older saved documents predate these shopping controls. Supply only those
+  // known additions in memory; never replace saved copy or relax other fields.
+  if(slug==='other')for(const key of ['quickView','closeShopping','miniCartTitle','loadingShopping','shoppingLoadError','retryShopping','nameAscending','nameDescending']){
+    if(!(key in doc.copy))doc.copy[key]=bi(contentDefaults.en[key],contentDefaults.ur[key]);
+  }
   if(slug==='other')for(const [slot,logo]of Object.entries(defaultBrandLogos))if(!(slot in doc.images))doc.images[slot]=structuredClone(logo);
   if(slug==='home'&&!doc.copy.collectionSupportingText)doc.copy.collectionSupportingText=bi('','');
   if(Object.keys(doc.copy).length!==allowed.length||Object.keys(doc.copy).some(k=>!allowed.includes(k))||imageSlots[slug].some(k=>!(k in doc.images))||Object.keys(doc.images).length>150||Object.keys(doc.images).some(k=>!imageSlots[slug].includes(k)&&!(slug==='home'&&/^collection:[a-zA-Z0-9_-]{1,100}$/.test(k)))||(slug!=='home'&&doc.slides.length)||(slug!=='about'&&doc.gallery.length))throw new Error('CMS_INVALID');

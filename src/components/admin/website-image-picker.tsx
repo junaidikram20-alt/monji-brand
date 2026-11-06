@@ -9,6 +9,7 @@ import styles from './website-content-editor.module.css';
 import {Pencil,Trash2,Eye} from 'lucide-react';
 import {mediaThumbnail,directMedia,mediaPurpose} from '@/lib/cms-media';
 import {inventoryRequest} from '@/lib/inventory-request';
+import {directAdminImage} from '@/lib/admin-image-upload';
 type Photo=PageDocument['slides'][number]['image'];
 export function WebsiteImagePicker({photo,media,locale,onChange,onUploaded,onBusy,purpose='all'}:{photo:Photo;media:MediaChoice[];locale:'en'|'ur';onChange:(photo:Photo)=>void;onUploaded:(media:MediaChoice)=>void;onBusy:(busy:boolean)=>void;purpose?:string}){
   const t=cmsLabels[locale],input=useRef<HTMLInputElement>(null),operation=useRef(crypto.randomUUID()),uploadBusy=useRef(false),[file,setFile]=useState<File|null>(null),[preview,setPreview]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -17,7 +18,7 @@ export function WebsiteImagePicker({photo,media,locale,onChange,onUploaded,onBus
   useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview);},[preview]);
   async function upload(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();if(!file||uploadBusy.current)return;uploadBusy.current=true;const data=new FormData(event.currentTarget);data.set('file',file);data.set('operation',operation.current);setBusy(true);onBusy(true);setError('');
-    try{const result=await inventoryRequest(uploadWebsiteMedia(data));if(!result.ok){setError(t.errors[result.error as keyof typeof t.errors]||t.failed);return;}onChange({url:result.media.url,alt:bi(result.media.altEn,result.media.altUr)});onUploaded(result.media);setFile(null);setPreview('');if(input.current)input.current.value='';}
+    try{const direct=await directAdminImage(file,{purpose:'WEBSITE',operation:operation.current,altEn:String(data.get('altEn')||''),altUr:String(data.get('altUr')||'')});const result=direct?.purpose==='WEBSITE'?{ok:true as const,media:direct.media}:await inventoryRequest(uploadWebsiteMedia(data));if(!result.ok){setError(t.errors[result.error as keyof typeof t.errors]||t.failed);return;}onChange({url:result.media.url,alt:bi(result.media.altEn,result.media.altUr)});onUploaded(result.media);setFile(null);setPreview('');if(input.current)input.current.value='';}
     catch{setError(t.uploadUncertain);}finally{uploadBusy.current=false;setBusy(false);onBusy(false);}
   }
   return <div data-testid="website-image-picker">

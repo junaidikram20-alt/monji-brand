@@ -3,7 +3,7 @@ import {mkdir,lstat,writeFile,readFile,realpath} from 'node:fs/promises';
 import {relative,sep,join} from 'node:path';
 export function localProductStorage(){
   const driver=process.env.IMAGE_STORAGE_DRIVER;
-  if(driver&&!['local','s3'].includes(driver))throw new Error('STORAGE_UNAVAILABLE');
+  if(driver&&!['local','s3','vercel-blob'].includes(driver))throw new Error('STORAGE_UNAVAILABLE');
   return driver==='local'||(!driver&&process.env.NODE_ENV==='development'&&!process.env.S3_ACCESS_KEY_ID);
 }
 async function root(create:boolean){

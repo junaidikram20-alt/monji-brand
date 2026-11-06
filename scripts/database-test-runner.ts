@@ -4,6 +4,8 @@ import {createServer} from 'node:net';
 import {resolve,join,sep} from 'node:path';
 import {spawn} from 'node:child_process';
 import {websiteS3Fixture} from '../tests/fixtures/website-s3';
+// This optional package exists only on Windows; Linux builds must not resolve it.
+const windowsPostgresPackage='@embedded-postgres/windows-x64';
 
 const port=await new Promise<number>(resolvePort=>{const server=createServer();server.listen(0,'127.0.0.1',()=>{const address=server.address();const value=typeof address==='object'&&address?address.port:0;server.close(()=>resolvePort(value));});});
 const dir=resolve('.local-test-db',randomBytes(8).toString('hex'));
@@ -14,7 +16,7 @@ const pg=new EmbeddedPostgres({databaseDir:dir,user:'monji_test',password,port,p
 // stop can leave inherited server sockets behind after its postmaster is killed.
 async function windowsCluster(action:'start'|'stop'){
   if(!dir.startsWith(resolve('.local-test-db')+sep)||port===5432)throw new Error('Invalid isolated test cluster');
-  const {pg_ctl}=await import('@embedded-postgres/windows-x64');
+  const {pg_ctl}=await import(windowsPostgresPackage) as {pg_ctl:string};
   const args=['-D',dir,'-w','-t','30',...(action==='start'?['-l',join(dir,'postgres.log'),'-o',`-h 127.0.0.1 -p ${port}`]:['-m','fast']),action];
   await new Promise<void>((resolveControl,reject)=>{const child=spawn(pg_ctl,args,{stdio:'inherit',windowsHide:true});child.once('error',reject);child.once('exit',code=>code===0?resolveControl():reject(new Error('Isolated PostgreSQL lifecycle failed.')));});
 }

@@ -9,6 +9,8 @@ import EmbeddedPostgres from 'embedded-postgres';
 import {PrismaPg} from '@prisma/adapter-pg';
 import {PrismaClient} from '../src/generated/prisma/client';
 import {resetSnapshot,snapshotDigest,type ResetPlan} from '../src/services/inventory-reset';
+// Resolve this Windows-only optional dependency only in the guarded Windows branch.
+const windowsPostgresPackage='@embedded-postgres/windows-x64';
 nextEnv.loadEnvConfig(process.cwd(),true);
 const connection=process.env.DATABASE_URL||'';let url:URL;try{url=new URL(connection);}catch{throw new Error('A valid local database configuration is required. No configuration values logged.');}
 const isolated=process.env.MONJI_TEST_DATABASE==='1'&&decodeURIComponent(url.pathname.slice(1))==='monji_reset_ui'&&process.env.MONJI_RESET_TARGET==='monji_reset_ui';
@@ -20,7 +22,7 @@ async function fingerprints(client:Client){await client.query("SET TIME ZONE 'UT
 const realEnv={...process.env,PGHOST:url.hostname,PGPORT:url.port,PGUSER:decodeURIComponent(url.username),PGPASSWORD:decodeURIComponent(url.password),PGDATABASE:database};
 const db=new PrismaClient({adapter:new PrismaPg({connectionString:connection})}),source=new Client({connectionString:connection});
 let failed=false;let clusterStarted=false,cluster:EmbeddedPostgres|undefined,clusterDir='';
-async function stop(){if(!clusterStarted)return;if(process.platform==='win32'){const {pg_ctl}=await import('@embedded-postgres/windows-x64');await command(pg_ctl,['-D',clusterDir,'-w','-t','30','-m','fast','stop'],process.env);}else await cluster!.stop();}
+async function stop(){if(!clusterStarted)return;if(process.platform==='win32'){const {pg_ctl}=await import(windowsPostgresPackage) as {pg_ctl:string};await command(pg_ctl,['-D',clusterDir,'-w','-t','30','-m','fast','stop'],process.env);}else await cluster!.stop();}
 try{
   await mkdir(directory,{recursive:true,mode:0o700});if(process.platform==='win32'){const identity=process.env.USERDOMAIN+'\\'+process.env.USERNAME;await command('icacls',[directory,'/inheritance:r','/grant:r',identity+':(OI)(CI)F'],process.env);}else await chmod(directory,0o700);
   await source.connect();await source.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const snapshotId=(await source.query<{id:string}>('SELECT pg_export_snapshot() AS id')).rows[0].id;if(!/^[0-9A-F-]+$/i.test(snapshotId))throw new Error('Unsafe snapshot identity');const before=await fingerprints(source),snapshot=await db.$transaction(async tx=>{await tx.$executeRawUnsafe("SET TRANSACTION SNAPSHOT '"+snapshotId+"'");return resetSnapshot(tx);},{isolationLevel:'RepeatableRead'});
@@ -31,7 +33,7 @@ try{
   if(port===5432||!port)throw new Error('Unsafe restore port');
   const password=randomBytes(32).toString('hex');clusterDir=join(directory,'restore-'+stamp);
   cluster=new EmbeddedPostgres({databaseDir:clusterDir,user:'restore_owner',password,port,persistent:true,createPostgresUser:false,initdbFlags:['--encoding=UTF8','--locale=C'],onLog:()=>{},onError:()=>{}});await cluster.initialise();
-  if(process.platform==='win32'){const {pg_ctl}=await import('@embedded-postgres/windows-x64');await command(pg_ctl,['-D',clusterDir,'-w','-t','30','-l',join(clusterDir,'server.log'),'-o',`-h 127.0.0.1 -p ${port}`,'start'],process.env);}else await cluster.start();clusterStarted=true;
+  if(process.platform==='win32'){const {pg_ctl}=await import(windowsPostgresPackage) as {pg_ctl:string};await command(pg_ctl,['-D',clusterDir,'-w','-t','30','-l',join(clusterDir,'server.log'),'-o',`-h 127.0.0.1 -p ${port}`,'start'],process.env);}else await cluster.start();clusterStarted=true;
   const target=cluster.getPgClient('postgres','127.0.0.1');await target.connect();await target.query('CREATE DATABASE monji_restore_check');await target.end();
   console.info('Restoring the backup into an isolated PostgreSQL cluster; the source database is read-only.');
   await command(join(pgBin,'pg_restore.exe'),['--no-owner','--no-acl','--exit-on-error','--dbname','monji_restore_check',backup],{...process.env,PGHOST:'127.0.0.1',PGPORT:String(port),PGUSER:'restore_owner',PGPASSWORD:password});

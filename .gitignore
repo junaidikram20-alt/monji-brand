@@ -11,6 +11,8 @@ test-results/
 src/generated/
 *.tsbuildinfo
 uploads/
+# Direct-upload route handlers are application source, not uploaded files.
+!src/app/admin/uploads/
 postgres-data/
 .vercel/
 *.log

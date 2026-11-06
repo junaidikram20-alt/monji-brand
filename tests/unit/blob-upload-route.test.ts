@@ -1,0 +1,21 @@
+import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
+import {randomUUID} from 'node:crypto';
+const mocks=vi.hoisted(()=>({owner:vi.fn(),handle:vi.fn(),finalize:vi.fn(),enabled:vi.fn()}));
+vi.mock('server-only',()=>({}));
+vi.mock('@/lib/auth',()=>({requireOwner:mocks.owner}));
+vi.mock('@/lib/db',()=>({getDb:()=>({auditLog:{findFirst:async()=>null}})}));
+vi.mock('@/lib/blob-storage',()=>({blobStorageEnabled:mocks.enabled,blobTokens:()=>({publicToken:'test-public',privateToken:'test-private'}),stagedBlobExists:async()=>false}));
+vi.mock('@/services/blob-uploads',()=>({finalizeBlobImage:mocks.finalize}));
+vi.mock('@vercel/blob/client',()=>({handleUpload:mocks.handle}));
+import {POST} from '../../src/app/admin/uploads/blob/route';
+const origin='https://monji-demo.example';
+const input=()=>({purpose:'PRODUCT',operation:randomUUID(),fileName:'rice.png',size:5242880,contentType:'image/png',sha256:'a'.repeat(64)});
+const request=(body:unknown,from=origin)=>new Request(origin+'/admin/uploads/blob',{method:'POST',headers:{'Content-Type':'application/json',Origin:from},body:JSON.stringify(body)});
+beforeEach(()=>{vi.clearAllMocks();vi.stubEnv('BETTER_AUTH_URL',origin);vi.stubEnv('BETTER_AUTH_SECRET','isolated-route-test-secret-longer-than-32-characters');mocks.owner.mockResolvedValue({id:'owner-a'});mocks.enabled.mockReturnValue(true);});afterEach(()=>vi.unstubAllEnvs());
+describe('owner-only direct-upload authorization',()=>{
+ it('rejects anonymous or expired sessions before issuing upload capabilities or finalizing',async()=>{mocks.owner.mockRejectedValue(Error('UNAUTHORIZED'));for(const body of [{action:'prepare',input:input()},{action:'finalize',ticket:'x'},{type:'blob.generate-client-token',payload:{}}])expect((await POST(request(body))).status).toBe(401);expect(mocks.handle).not.toHaveBeenCalled();expect(mocks.finalize).not.toHaveBeenCalled();});
+ it('rejects cross-origin JSON and large request bodies',async()=>{expect((await POST(request({action:'prepare',input:input()},'https://attacker.invalid'))).status).toBe(401);expect((await POST(request({padding:'x'.repeat(13000)}))).status).toBe(413);});
+ it('sets exact size/type/path/expiry limits and disallows overwrites',async()=>{const prep=await (await POST(request({action:'prepare',input:input()}))).json();mocks.handle.mockImplementation(async options=>{const policy=await options.onBeforeGenerateToken(prep.pathname,prep.ticket,false);expect(policy.maximumSizeInBytes).toBe(5242880);expect(policy.allowedContentTypes).toEqual(['image/png']);expect(policy.allowOverwrite).toBe(false);expect(policy.addRandomSuffix).toBe(false);await expect(options.onBeforeGenerateToken('quarantine/product/'+randomUUID(),prep.ticket,false)).rejects.toThrow();return {type:'blob.generate-client-token',clientToken:'scoped-test-token'};});expect((await POST(request({type:'blob.generate-client-token',payload:{}}))).status).toBe(200);});
+ it('retains legacy server uploads when Blob is not selected',async()=>{mocks.enabled.mockReturnValue(false);expect(await (await POST(request({action:'prepare',input:input()}))).json()).toEqual({mode:'server'});expect(mocks.handle).not.toHaveBeenCalled();});
+ it('delegates callbacks to SDK signature verification and never finalizes from callbacks',async()=>{mocks.handle.mockRejectedValue(Error('Invalid callback signature'));expect((await POST(request({type:'blob.upload-completed',payload:{}}))).status).toBe(400);expect(mocks.owner).not.toHaveBeenCalled();expect(mocks.finalize).not.toHaveBeenCalled();});
+});

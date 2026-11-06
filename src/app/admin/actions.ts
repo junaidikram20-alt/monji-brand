@@ -13,7 +13,7 @@ import {reviewPayment} from '@/services/payments';
 import {changeOrderStatus,extendReservation,expireReservations} from '@/services/order-management';
 import {processEmailOutbox} from '@/services/email-outbox';
 import {serializable,assertOwner,audit} from '@/services/transaction';
-import {storeImage} from '@/lib/image-storage';
+import {resolveAdminImage} from '@/services/admin-image';
 import {saveWebsiteCopy,saveBusinessLocation,saveContact} from '@/services/website-admin';
 import {assetSlots} from '@/lib/content-fields';
 import {saveDiscount} from '@/services/discounts';
@@ -38,8 +38,8 @@ export async function locationAction(_state:ActionState,form:FormData) {return r
 export async function contactAction(_state:ActionState,form:FormData) {return run(async id=>{await saveContact(getDb(),id,fields(form));});}
 export async function websiteImageAction(_state:ActionState,form:FormData) {return run(async id=>{
   const data=z.object({slot:z.enum(assetSlots),altEn:z.string().trim().min(1).max(200),altUr:z.string().trim().min(1).max(200)}).parse(fields(form));
-  const db=getDb(),file=form.get('file');
-  const upload=!checked(form,'reset')&&file instanceof File&&file.size?await storeImage(db,file,'PRODUCT'):null;
+  const db=getDb();
+  const upload=!checked(form,'reset')?(await resolveAdminImage(db,id,form)).upload:null;
   await serializable(db,async tx=>{await assertOwner(tx,id);
     if(checked(form,'reset'))await tx.websiteAsset.deleteMany({where:{slot:data.slot}});
     else {const existing=await tx.websiteAsset.findUnique({where:{slot:data.slot}});if(!upload&&!existing)throw new Error('INVALID_UPLOAD');const values={...data,url:upload?.publicUrl||existing!.url,key:upload?.key||existing!.key};await tx.websiteAsset.upsert({where:{slot:data.slot},create:values,update:values});}
@@ -61,7 +61,7 @@ export async function settingsAction(_state:ActionState,form:FormData) {return r
 export async function imageAction(_state:ActionState,form:FormData) {return run(async id=>{
   const data=z.object({productId:z.string().min(1),variantId:z.string().default(''),packagingWeightKg:z.preprocess(v=>v===''||v===undefined?null:Number(v),z.union([z.literal(25),z.literal(50)]).nullable()),imageId:z.string(),altEn:z.string().trim().min(1).max(200),altUr:z.string().trim().min(1).max(200),sortOrder:z.coerce.number().int().min(0).max(10000)}).parse(fields(form));
   const db=getDb();const product=await db.product.findUniqueOrThrow({where:{id:data.productId}});const selectedVariant=data.variantId?await db.productVariant.findFirst({where:{id:data.variantId,productId:product.id}}):null;if(data.variantId&&!selectedVariant)throw new Error('INVALID_INPUT');if(selectedVariant&&data.packagingWeightKg&&selectedVariant.weightKg!==data.packagingWeightKg)throw new Error('INVALID_INPUT');const weight=data.packagingWeightKg??selectedVariant?.weightKg??null;const variant=weight?await db.productVariant.findFirst({where:{productId:product.id,weightKg:weight}}):null;
-  const file=form.get('file');const upload=file instanceof File&&file.size?await storeImage(db,file,'PRODUCT'):null;
+  const {upload}=await resolveAdminImage(db,id,form);
   return serializable(db,async tx=>{await assertOwner(tx,id);const existing=data.imageId?await tx.productImage.findFirst({where:{id:data.imageId,productId:product.id}}):null;if(data.imageId&&(!existing||existing.archivedAt||existing.packagingWeightKg!==weight))throw new Error('INVALID_INPUT');if(!upload&&!existing)throw new Error('INVALID_UPLOAD');if(checked(form,'isPrimary'))await tx.productImage.updateMany({where:{productId:product.id,packagingWeightKg:weight,isPrimary:true,archivedAt:null},data:{isPrimary:false}});
     const values={variantId:variant?.id||null,packagingWeightKg:weight,altEn:data.altEn,altUr:data.altUr,sortOrder:data.sortOrder,isPrimary:checked(form,'isPrimary'),isIllustrative:checked(form,'isIllustrative'),...(upload?{url:upload.publicUrl!,key:upload.key}:{})};
     const saved=existing?await tx.productImage.update({where:{id:existing.id},data:values}):await tx.productImage.create({data:{...values,productId:product.id,url:upload!.publicUrl!,key:upload!.key}});

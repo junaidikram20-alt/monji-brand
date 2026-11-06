@@ -1,5 +1,10 @@
 {
   "Foundation": {
+    "heroShopNow": "Shop Rice Now",
+    "heroPremiumQuality": "Premium Quality",
+    "heroBagSizes": "25kg & 50kg Bags",
+    "heroReliableDelivery": "Reliable Delivery",
+    "premiumRiceAnnouncement": "Premium Quality Rice | Available in 25kg & 50kg Bags",
     "brand": "Monji Brand", "skip": "Skip to content", "eyebrow": "MONJI BRAND · PAKISTAN",
     "status": "In development", "title": "A considered start.\nRooted in rice.",
     "description": "We’re preparing a simpler way to explore our rice selection and order by the bag, in English or Urdu.",

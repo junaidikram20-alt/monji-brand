@@ -3,6 +3,8 @@ import type {NextConfig} from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 
 const config: NextConfig = {
+  // Keep release copies rooted in their own app, not a parent lockfile directory.
+  turbopack:{root:process.cwd()},
   // Separate dev output for the isolated reset UI tests; never reuse the owner's dev lock.
   distDir:process.env.MONJI_RESET_UI==='1'&&process.env.MONJI_TEST_DATABASE==='1'?'.next-reset-ui':'.next',
   poweredByHeader: false,

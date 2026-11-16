@@ -33,7 +33,10 @@ try{
   const env={...process.env,DATABASE_URL:url,DIRECT_URL:url,MONJI_TEST_DATABASE:'1',IMAGE_STORAGE_DRIVER:'local',LOCAL_IMAGE_STORAGE_SUBDIR:'fixture-'+dir.split(sep).at(-1),ADMIN_REQUIRE_MFA:'false',BETTER_AUTH_SECRET:randomBytes(40).toString('hex'),BETTER_AUTH_URL:'http://127.0.0.1:3100',MONJI_TEST_OWNER_PASSWORD:randomBytes(24).toString('hex')};
   if(cmsStorage)Object.assign(env,{MONJI_CMS_TEST_STORAGE:'1',S3_ENDPOINT:cmsStorage.endpoint,S3_REGION:'us-east-1',S3_FORCE_PATH_STYLE:'true',S3_ACCESS_KEY_ID:'isolated-fixture-access',S3_SECRET_ACCESS_KEY:randomBytes(32).toString('hex'),S3_PUBLIC_BUCKET:'website-fixture',S3_PRIVATE_BUCKET:'private-fixture'});
   async function run(script:string,args:string[],override:Partial<NodeJS.ProcessEnv>={}) {const child=spawn(process.execPath,[script,...args],{env:{...env,...override},stdio:'inherit',cwd:process.cwd(),windowsHide:true});const code=await new Promise<number>(resolveCode=>child.on('exit',code=>resolveCode(code??1)));if(code!==0)throw new Error('A local database check failed.');}
-  if(process.argv.includes('--reset-browser')){
+  if(process.argv.includes('--account-security')){
+    await run(join('node_modules','prisma','build','index.js'),['migrate','deploy']);
+    await run(join('node_modules','tsx','dist','cli.mjs'),['tests/integration/account-security.ts']);
+  }else if(process.argv.includes('--reset-browser')){
     await createTestDatabase('monji_reset_ui');const resetUIUrl=url.replace('/monji_tests','/monji_reset_ui'),resetUIEnv={DATABASE_URL:resetUIUrl,DIRECT_URL:resetUIUrl,BETTER_AUTH_URL:'http://127.0.0.1:3200',MONJI_ENABLE_TEST_RESET:'true',MONJI_RESET_TARGET:'monji_reset_ui',MONJI_RESET_UI:'1',NODE_ENV:'development' as const};
     await run(join('node_modules','prisma','build','index.js'),['migrate','deploy'],resetUIEnv);
     await run(join('node_modules','tsx','dist','cli.mjs'),['tests/integration/reset-browser-fixture.ts'],resetUIEnv);

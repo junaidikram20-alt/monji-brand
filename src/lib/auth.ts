@@ -6,6 +6,7 @@ import {getDb} from './db';
 import {twoFactor} from 'better-auth/plugins';
 import {assertAdminBoundary} from './admin-boundary';
 import {authConfiguration} from './auth-configuration';
+import {ownerEmailPlugin} from './owner-email';
 
 let instance: ReturnType<typeof createAuth> | undefined;
 function createAuth() {
@@ -16,10 +17,10 @@ function createAuth() {
   if (process.env.ADMIN_SITE_ORIGIN && new URL(baseURL).origin !== new URL(process.env.ADMIN_SITE_ORIGIN).origin) throw new Error('BETTER_AUTH_URL must match the private admin origin.');
   return betterAuth({
     secret, baseURL,
-    plugins: [twoFactor({issuer: 'Monji Brand', skipVerificationOnEnable: false})],
-    database: prismaAdapter(getDb(), {provider: 'postgresql'}),
-    emailAndPassword: {enabled: true, disableSignUp: true, minPasswordLength: 12},
-    user: {additionalFields: {isOwner: {type: 'boolean', defaultValue: false, input: false}}},
+    plugins: [twoFactor({issuer: 'Monji Brand', skipVerificationOnEnable: false}),ownerEmailPlugin()],
+    database: prismaAdapter(getDb(), {provider: 'postgresql',transaction:true}),
+    emailAndPassword: {enabled: true, disableSignUp: true, minPasswordLength: 16,maxPasswordLength:128},
+    user: {changeEmail:{enabled:false},additionalFields: {isOwner: {type: 'boolean', defaultValue: false, input: false}}},
     session: {expiresIn: 60 * 60 * 8, updateAge: 60 * 60},
     databaseHooks:{session:{create:{before:async session=>{const owner=await getDb().user.findUnique({where:{id:session.userId},select:{isOwner:true}});return owner?.isOwner?{data:session}:false;}}}},
     advanced: {crossSubDomainCookies: {enabled: false}, useSecureCookies: process.env.NODE_ENV === 'production', defaultCookieAttributes: {httpOnly: true, sameSite: 'lax'}},
